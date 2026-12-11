@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ระบบสร้างเสียงฟรี (TTS)</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #0f172a;
+      color: #f8fafc;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 16px;
+    }
+    .card {
+      width: 100%;
+      max-width: 520px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.35);
+    }
+    h1 { margin: 0 0 6px; font-size: 22px; }
+    p.sub { margin: 0 0 20px; color: #94a3b8; font-size: 14px; }
+    label { display: block; margin-bottom: 6px; font-size: 14px; color: #cbd5e1; }
+    textarea, select {
+      width: 100%;
+      border-radius: 10px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 12px;
+      font-size: 15px;
+      margin-bottom: 16px;
+    }
+    textarea { min-height: 120px; resize: vertical; }
+    button {
+      width: 100%;
+      padding: 13px;
+      border: none;
+      border-radius: 10px;
+      background: #2563eb;
+      color: #fff;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: #1d4ed8; }
+    button:disabled { background: #475569; cursor: not-allowed; }
+    .result {
+      margin-top: 20px;
+      display: none;
+      background: #0f172a;
+      padding: 14px;
+      border-radius: 12px;
+      border: 1px solid #334155;
+    }
+    audio { width: 100%; margin-bottom: 10px; }
+    .dl-btn {
+      display: inline-block;
+      text-decoration: none;
+      background: #16a34a;
+      color: #fff;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+    .status { margin-top: 12px; font-size: 14px; color: #93c5fd; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>สร้างเสียงจากข้อความ</h1>
+    <p class="sub">พิมพ์ข้อความ เลือกเสียง แล้วกดสร้างและฟังได้ทันที</p>
+
+    <label for="text">ข้อความที่ต้องการให้พูด</label>
+    <textarea id="text" placeholder="พิมพ์ข้อความที่นี่...">สวัสดีครับ ยินดีต้อนรับสู่ระบบสร้างเสียง</textarea>
+
+    <label for="voice">เลือกเสียง</label>
+    <select id="voice">
+      <option value="th-TH-NiwatNeural">ผู้ชายไทย - นิวัฒน์ (Niwat)</option>
+      <option value="th-TH-PremwadeeNeural">ผู้หญิงไทย - เปรมวดี (Premwadee)</option>
+      <option value="en-US-AriaNeural">ผู้หญิงอังกฤษ - Aria</option>
+      <option value="en-US-GuyNeural">ผู้ชายอังกฤษ - Guy</option>
+    </select>
+
+    <label for="rate">ความเร็วในการพูด</label>
+    <select id="rate">
+      <option value="-10%">ช้าลงเล็กน้อย (-10%)</option>
+      <option value="+0%" selected>ปกติ (+0%)</option>
+      <option value="+15%">เร็วขึ้นเล็กน้อย (+15%)</option>
+    </select>
+
+    <button id="genBtn" onclick="generateVoice()">สร้างเสียง</button>
+    <div class="status" id="status"></div>
+
+    <div class="result" id="resultBox">
+      <audio id="player" controls></audio>
+      <a id="downloadLink" class="dl-btn" download="voice.mp3">ดาวน์โหลดไฟล์ MP3</a>
+    </div>
+  </div>
+
+  <script>
+    async function generateVoice() {
+      const text = document.getElementById("text").value.trim();
+      const voice = document.getElementById("voice").value;
+      const rate = document.getElementById("rate").value;
+      const btn = document.getElementById("genBtn");
+      const status = document.getElementById("status");
+      const resultBox = document.getElementById("resultBox");
+      const player = document.getElementById("player");
+      const dl = document.getElementById("downloadLink");
+
+      if (!text) {
+        status.textContent = "กรุณาพิมพ์ข้อความก่อนครับ";
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "กำลังสร้างเสียง...";
+      status.textContent = "รอสักครู่ กำลังประมวลผลไฟล์เสียง...";
+      resultBox.style.display = "none";
+
+      try {
+        const res = await fetch("/generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text, voice, rate })
+        });
+
+        if (!res.ok) {
+          throw new Error("สร้างเสียงไม่สำเร็จ (รหัส " + res.status + ")");
+        }
+
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        player.src = url;
+        dl.href = url;
+        resultBox.style.display = "block";
+        status.textContent = "สร้างเสียงเสร็จแล้ว กดฟังหรือดาวน์โหลดได้เลย";
+      } catch (err) {
+        status.textContent = "เกิดข้อผิดพลาด: " + err.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "สร้างเสียง";
+      }
+    }
+  </script>
+</body>
+</html>
